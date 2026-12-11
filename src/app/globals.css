@@ -1,26 +1,51 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * LendLoop design tokens. Warm neutral surfaces, one deep green brand colour,
+ * semantic status colours. Components only use these tokens.
+ */
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+
+  --color-canvas: #faf8f4;
+  --color-surface: #ffffff;
+  --color-subtle: #f3f0ea;
+  --color-line: #e7e2d9;
+  --color-line-strong: #d6cfc2;
+
+  --color-ink: #1d2320;
+  --color-ink-soft: #4b5550;
+  --color-ink-muted: #7c857f;
+
+  --color-brand-50: #eef6f2;
+  --color-brand-100: #d5ebe1;
+  --color-brand-500: #2f7d61;
+  --color-brand-600: #24664f;
+  --color-brand-700: #1c5140;
+
+  --color-accent: #e8a33d;
+
+  --radius-card: 14px;
+  --shadow-card: 0 1px 2px rgb(29 35 32 / 0.04), 0 1px 1px rgb(29 35 32 / 0.03);
+  --shadow-pop: 0 12px 32px -8px rgb(29 35 32 / 0.18), 0 2px 6px rgb(29 35 32 / 0.06);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
   }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  ::selection {
+    background: var(--color-brand-100);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand-500);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(29 35 32 / 0.35);
+    backdrop-filter: blur(2px);
+  }
 }
