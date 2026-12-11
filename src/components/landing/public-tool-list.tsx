@@ -18,7 +18,7 @@ export function PublicToolList({ preloaded }: { preloaded: Preloaded<typeof api.
       {tools.map((tool, i) => (
         <li
           key={`${tool.name}-${i}`}
-          className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-[var(--shadow-card)]"
+          className="lift flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-[var(--shadow-card)]"
         >
           <CategoryIcon category={tool.category} className="size-9" />
           <div className="min-w-0">

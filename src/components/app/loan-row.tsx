@@ -1,8 +1,10 @@
 "use client";
 
 import type { FunctionReturnType } from "convex/server";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { api } from "../../../convex/_generated/api";
+import { LoanTimelineDialog } from "./loan-timeline";
+import { Button } from "@/components/ui/button";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -22,8 +24,9 @@ export function LoanRow({
 }) {
   const status = LOAN_STATUS[loan.status];
   const latest = loan.activity[0];
+  const [showActivity, setShowActivity] = useState(false);
   return (
-    <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+    <Card className="lift flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
       <CategoryIcon category={loan.tool.category} className="size-11" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -50,7 +53,16 @@ export function LoanRow({
           </p>
         )}
       </div>
-      {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <Button size="sm" variant="ghost" onClick={() => setShowActivity(true)} aria-label={`Activity for ${loan.tool.name}`}>
+          <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
+            <path d="M2 10h3l2-5 3 10 2-5h6" />
+          </svg>
+          Activity
+        </Button>
+        {actions}
+      </div>
+      <LoanTimelineDialog loanId={showActivity ? loan._id : null} onClose={() => setShowActivity(false)} />
     </Card>
   );
 }

@@ -4,7 +4,10 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState, type ReactNode } from "react";
 import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { AutomationChart } from "./automation-chart";
 import { ConfirmDialog } from "./confirm-dialog";
+import { LoanTimelineDialog } from "./loan-timeline";
 import { ListSkeleton } from "./my-requests";
 import { PageHeader } from "./page-header";
 import { Badge } from "@/components/ui/badge";
@@ -117,6 +120,8 @@ function AutomationPanel() {
         <Stat label="Skipped" value={o.skipped} />
       </div>
 
+      <AutomationChart />
+
       <section>
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-muted">Failing webhook deliveries</h2>
         {health.failingDeliveries.length === 0 ? (
@@ -177,10 +182,12 @@ function AutomationPanel() {
 
 function LoansPanel() {
   const loans = useQuery(api.loans.adminAll);
+  const [openLoan, setOpenLoan] = useState<Id<"loans"> | null>(null);
   if (!loans) return <ListSkeleton />;
-  if (loans.length === 0) return <EmptyState title="No loans yet" />;
+  if (loans.length === 0) return <EmptyState icon="calendar" title="No loans yet" body="Loans appear here as soon as someone requests a tool." />;
   return (
-    <Table head={["Tool", "Lender", "Borrower", "Dates", "Status", "Automation"]}>
+    <>
+    <Table head={["Tool", "Lender", "Borrower", "Dates", "Status", "Automation", ""]}>
       {loans.map((l) => (
         <tr key={l._id}>
           <Td className="font-medium">{l.tool.name}</Td>
@@ -196,9 +203,16 @@ function LoansPanel() {
           <Td className="text-xs text-ink-muted">
             {l.activity[0] ? `${ACTIVITY_LABEL[l.activity[0].kind]} ${timeAgo(l.activity[0].occurredAt)}` : "–"}
           </Td>
+          <Td className="text-right">
+            <Button size="sm" variant="ghost" onClick={() => setOpenLoan(l._id)}>
+              Timeline
+            </Button>
+          </Td>
         </tr>
       ))}
     </Table>
+    <LoanTimelineDialog loanId={openLoan} onClose={() => setOpenLoan(null)} />
+    </>
   );
 }
 
@@ -211,7 +225,7 @@ function ListingsPanel() {
   const [removing, setRemoving] = useState<AdminTool | null>(null);
   const remove = useAction(useMutation(api.tools.remove), "Listing removed.");
   if (!tools) return <ListSkeleton />;
-  if (tools.length === 0) return <EmptyState title="No active listings" />;
+  if (tools.length === 0) return <EmptyState icon="box" title="No active listings" />;
   return (
     <>
       <Table head={["Tool", "Category", "Owner", "Listed", ""]}>

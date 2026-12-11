@@ -329,3 +329,63 @@ describe("n8n → Convex HTTP endpoints", () => {
 
 // Keep the type import used even if tests are trimmed.
 export type _LoanId = Id<"loans">;
+
+describe("detail, timeline and stats queries", () => {
+  async function approvedLoan() {
+    const ctx = setup();
+    const toolId = await listTool(ctx.alice);
+    const loanId = await ctx.bob.mutation(api.loans.request, {
+      toolId,
+      startDate: today(),
+      endDate: addDays(today(), 2),
+    });
+    await ctx.alice.mutation(api.loans.approve, { loanId });
+    return { ...ctx, toolId, loanId };
+  }
+
+  it("shows loan history on a tool page to its owner only", async () => {
+    const { alice, bob, t, toolId } = await approvedLoan();
+    const own = await alice.query(api.tools.get, { toolId });
+    expect(await alice.query(api.tools.get, { toolId: "not-an-id" })).toBeNull();
+    expect(own!.history).toHaveLength(1);
+    expect(own!.history![0].borrowerFirstName).toBe("bob");
+    const other = await bob.query(api.tools.get, { toolId });
+    expect(other!.history).toBeNull();
+    expect(other!.availability.state).toBe("on_loan");
+    expect(await t.query(api.tools.get, { toolId })).toBeNull();
+  });
+
+  it("limits a loan timeline to its two parties and admins", async () => {
+    const { t, alice, bob, carol, admin, loanId } = await approvedLoan();
+    for (const party of [alice, bob]) {
+      const timeline = await party.query(api.loans.timeline, { loanId });
+      expect(timeline!.entries.map((e) => e.title)).toEqual(
+        expect.arrayContaining(["Request sent", "Approved by lender", "Request notification → n8n"]),
+      );
+    }
+    await carol.mutation(api.users.syncProfile, {});
+    expect(await carol.query(api.loans.timeline, { loanId })).toBeNull();
+    await makeAdmin(t, admin);
+    expect(await admin.query(api.loans.timeline, { loanId })).not.toBeNull();
+  });
+
+  it("publishes counts only on the landing page", async () => {
+    const { t } = await approvedLoan();
+    const stats = await t.query(api.tools.publicStats, {});
+    expect(stats).toEqual({ tools: 1, categories: 1, loansCompleted: 0, trustedLenders: 0, cap: 1000 });
+  });
+
+  it("buckets automation outcomes per day for admins only", async () => {
+    const { t, bob, admin, loanId } = await approvedLoan();
+    await t.mutation(internal.automation.recordReminder, {
+      loanId,
+      reminderKey: `overdue:${loanId}:${today()}`,
+      outcome: "sent",
+    });
+    await expect(bob.query(api.automation.dailyStats, {})).rejects.toThrow(/admins/i);
+    await makeAdmin(t, admin);
+    const days = await admin.query(api.automation.dailyStats, {});
+    expect(days).toHaveLength(7);
+    expect(days[6]).toEqual({ date: today(), sent: 1, failed: 0 });
+  });
+});

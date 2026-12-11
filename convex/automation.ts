@@ -12,7 +12,7 @@ import {
 } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { publicName, requireAdmin, requireAdminForQuery } from "./lib/auth";
-import { daysBetween, todayUtc } from "./lib/dates";
+import { addDays, daysBetween, todayUtc } from "./lib/dates";
 import { automationOutcome } from "./lib/domain";
 import { sign, SIGNATURE_HEADER, TIMESTAMP_HEADER } from "./lib/hmac";
 import { MAX_ATTEMPTS, retryDelayMs } from "./lib/outbox";
@@ -406,6 +406,32 @@ export const health = query({
         occurredAt: e.occurredAt,
       })),
     };
+  },
+});
+
+/**
+ * Admin chart: automation outcomes per UTC day for the last `days` days
+ * (oldest first, zero-filled). Scans by creation time and buckets by
+ * `occurredAt`, which moves forward when a failed write-back later succeeds.
+ */
+export const dailyStats = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdminForQuery(ctx);
+    const DAYS = 7;
+    const today = todayUtc();
+    const days = Array.from({ length: DAYS }, (_, i) => addDays(today, i - (DAYS - 1)));
+    const since = Date.parse(`${days[0]}T00:00:00Z`) - 86_400_000;
+    const rows = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_creation_time", (q) => q.gte("_creationTime", since))
+      .take(5000);
+    const buckets = new Map(days.map((d) => [d, { date: d, sent: 0, failed: 0 }]));
+    for (const row of rows) {
+      const bucket = buckets.get(todayUtc(row.occurredAt));
+      if (bucket) bucket[row.outcome] += 1;
+    }
+    return [...buckets.values()];
   },
 });
 

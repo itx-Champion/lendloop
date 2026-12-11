@@ -26,7 +26,7 @@ export function MyRequests() {
     <>
       <PageHeader title="My requests" description="Tools you've asked to borrow, and loans you have out." />
       {loans.length === 0 ? (
-        <EmptyState
+        <EmptyState icon="calendar"
           title="No requests yet"
           body="Find something you need on the board and request it for a few days."
           action={

@@ -2,6 +2,7 @@
 
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { api } from "../../../convex/_generated/api";
@@ -16,7 +17,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { CardGridSkeleton } from "@/components/ui/skeleton";
 import { formatDay, formatRange, todayIso } from "@/lib/format";
 import {
-  
   CATEGORY_LABELS,
   CONDITION_LABELS,
   TOOL_CATEGORIES,
@@ -42,6 +42,7 @@ export function BrowseTools() {
   };
 
   const visible = tools?.filter((t) => !availableOnly || t.availability.state === "available");
+  const availableCount = tools?.filter((t) => t.availability.state === "available").length ?? 0;
 
   return (
     <>
@@ -70,18 +71,43 @@ export function BrowseTools() {
         </label>
       </div>
 
+      {tools !== undefined && tools.length > 0 && (
+        <p className="mb-4 text-sm text-ink-muted" aria-live="polite">
+          <span className="font-medium text-ink">{tools.length}</span> tool{tools.length === 1 ? "" : "s"}
+          {category ? ` in ${CATEGORY_LABELS[category]}` : ""} ·{" "}
+          <span className="font-medium text-brand-700">{availableCount}</span> available now
+        </p>
+      )}
+
       {visible === undefined ? (
         <CardGridSkeleton />
       ) : visible.length === 0 ? (
         <EmptyState
-          title="No tools match"
-          body={category ? `Nothing in ${CATEGORY_LABELS[category]} right now.` : "Nothing listed yet. Be the first!"}
+          icon="search"
+          title={availableOnly && tools && tools.length > 0 ? "Everything here is out on loan" : "No tools match"}
+          body={
+            availableOnly && tools && tools.length > 0
+              ? "Turn off “Available now” to see booked tools and request them for later dates."
+              : category
+                ? `Nothing in ${CATEGORY_LABELS[category]} yet. Try another category, or list one of yours.`
+                : "Nothing listed yet. Be the first to share a tool from My listings."
+          }
           action={
-            category ? (
-              <Button variant="secondary" onClick={() => setCategory()}>
-                Clear filter
+            category || availableOnly ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setAvailableOnly(false);
+                  setCategory();
+                }}
+              >
+                Clear filters
               </Button>
-            ) : undefined
+            ) : (
+              <Link href="/app/listings" className="text-sm font-medium text-brand-700 hover:underline">
+                List a tool →
+              </Link>
+            )
           }
         />
       ) : (
@@ -122,7 +148,7 @@ function ToolCard({ tool, onRequest }: { tool: BrowseTool; onRequest: () => void
     (r) => tool.availability.state === "available" || r.endDate !== tool.availability.until,
   );
   return (
-    <Card className="flex h-full flex-col p-5">
+    <Card className="lift group relative flex h-full flex-col p-5">
       <div className="mb-3 flex items-start justify-between gap-3">
         <CategoryIcon category={tool.category} />
         {tool.availability.state === "available" ? (
@@ -139,7 +165,11 @@ function ToolCard({ tool, onRequest }: { tool: BrowseTool; onRequest: () => void
           </Badge>
         )}
       </div>
-      <h3 className="font-medium leading-snug text-ink">{tool.name}</h3>
+      <h3 className="font-medium leading-snug text-ink">
+        <Link href={`/app/tools/${tool._id}`} className="after:absolute after:inset-0 after:rounded-[var(--radius-card)] group-hover:text-brand-700">
+          {tool.name}
+        </Link>
+      </h3>
       <p className="mt-0.5 text-xs text-ink-muted">
         {CATEGORY_LABELS[tool.category]} · {CONDITION_LABELS[tool.condition]}
       </p>
@@ -151,7 +181,7 @@ function ToolCard({ tool, onRequest }: { tool: BrowseTool; onRequest: () => void
         </p>
       )}
       <div className="min-h-5 flex-1" />
-      <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
+      <div className="relative z-10 flex items-center justify-between gap-3 border-t border-line pt-4">
         <span className="flex min-w-0 items-center gap-1.5 text-sm text-ink-soft">
           <span className="truncate">{tool.isMine ? "Your listing" : `Lent by ${tool.owner.firstName}`}</span>
           {tool.owner.trustedLender && !tool.isMine && (

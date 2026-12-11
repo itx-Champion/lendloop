@@ -25,10 +25,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-6">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
           <Logo href="/app" />
           <Authenticated>
-            <Nav />
+            <div className="hidden md:block">
+              <Nav />
+            </div>
           </Authenticated>
           <div className="ml-auto flex items-center gap-3">
             <Authenticated>
@@ -37,8 +39,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             <UserButton />
           </div>
         </div>
+        <Authenticated>
+          <div className="border-t border-line md:hidden">
+            <div className="mx-auto max-w-6xl px-3">
+              <Nav compact />
+            </div>
+          </div>
+        </Authenticated>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         <AuthLoading>
           <div className="grid place-items-center py-24 text-ink-muted">
             <Spinner className="size-6" />
@@ -61,7 +70,7 @@ function RoleBadge() {
   );
 }
 
-function Nav() {
+function Nav({ compact = false }: { compact?: boolean }) {
   const pathname = usePathname();
   const me = useQuery(api.users.me);
   const counts = useQuery(api.loans.counts);
@@ -75,7 +84,7 @@ function Nav() {
   if (me?.role === "admin") items.push({ href: "/app/admin", label: "Admin" });
 
   return (
-    <nav aria-label="Main" className="-mb-px flex h-16 gap-1 overflow-x-auto">
+    <nav aria-label={compact ? "Main (mobile)" : "Main"} className={cn("-mb-px flex gap-1 overflow-x-auto [scrollbar-width:none]", compact ? "h-12" : "h-16")}>
       {items.map((item) => {
         const active = item.href === "/app" ? pathname === "/app" : pathname.startsWith(item.href);
         return (

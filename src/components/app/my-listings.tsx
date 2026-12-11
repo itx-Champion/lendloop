@@ -44,7 +44,7 @@ export function MyListings() {
       {listings === undefined ? (
         <CardGridSkeleton count={3} />
       ) : listings.length === 0 ? (
-        <EmptyState
+        <EmptyState icon="box"
           title="You haven't listed anything yet"
           body="Got a ladder, a drill or a tent you rarely use? Share it and help someone nearby."
           action={<Button onClick={openNew}>List your first tool</Button>}

@@ -334,6 +334,100 @@ export const adminAll = query({
   },
 });
 
+export type TimelineEntry = {
+  at: number;
+  kind: "lifecycle" | "webhook" | "automation";
+  title: string;
+  tone: "neutral" | "good" | "warning" | "critical";
+  detail: string | null;
+};
+
+const EVENT_TITLE: Record<LoanEventType, string> = {
+  "loan.requested": "Request notification",
+  "loan.approved": "Approval notification",
+  "loan.declined": "Decline notification",
+  "loan.cancelled": "Cancellation notification",
+  "loan.returned": "Return confirmation",
+};
+
+/**
+ * Per-loan activity: lifecycle changes, the Convex → n8n webhook deliveries
+ * (outbox) and the n8n → Convex write-backs (automationEvents), merged in
+ * time order. Visible to the borrower, the lender and admins only; anyone
+ * else gets `null` so the loan's existence is not revealed. Error details are
+ * admin-only.
+ */
+export const timeline = query({
+  args: { loanId: v.id("loans") },
+  handler: async (ctx, { loanId }) => {
+    const viewer = await getViewer(ctx);
+    if (!viewer) return null;
+    const loan = await ctx.db.get(loanId);
+    if (!loan) return null;
+    const isAdmin = viewer.role === "admin";
+    const isParty = loan.borrowerId === viewer._id || loan.ownerId === viewer._id;
+    if (!isParty && !isAdmin) return null;
+
+    const [deliveries, automation] = await Promise.all([
+      ctx.db.query("outbox").withIndex("by_loan", (q) => q.eq("loanId", loanId)).take(50),
+      ctx.db.query("automationEvents").withIndex("by_loan", (q) => q.eq("loanId", loanId)).take(50),
+    ]);
+
+    const entries: TimelineEntry[] = [
+      { at: loan._creationTime, kind: "lifecycle", title: "Request sent", tone: "neutral", detail: `${loan.startDate} → ${loan.endDate}` },
+    ];
+    // decidedAt is set by approve and decline only. A cancelled loan with a
+    // decision was approved first (requested → cancelled sets no decidedAt).
+    if (loan.decidedAt !== undefined) {
+      const declined = loan.status === "declined";
+      entries.push({ at: loan.decidedAt, kind: "lifecycle", title: declined ? "Declined by lender" : "Approved by lender", tone: declined ? "neutral" : "good", detail: null });
+    }
+    if (loan.status === "cancelled") {
+      entries.push({ at: loan.updatedAt, kind: "lifecycle", title: "Cancelled", tone: "neutral", detail: null });
+    }
+    if (loan.returnedAt !== undefined) {
+      entries.push({ at: loan.returnedAt, kind: "lifecycle", title: "Marked returned", tone: "good", detail: null });
+    }
+
+    for (const row of deliveries) {
+      const ok = row.status === "delivered";
+      const failed = row.status === "dead";
+      entries.push({
+        at: row.deliveredAt ?? row._creationTime,
+        kind: "webhook",
+        title: `${EVENT_TITLE[row.eventType]} → n8n`,
+        tone: ok ? "good" : failed ? "critical" : row.status === "skipped" ? "neutral" : "warning",
+        detail:
+          `${row.status}${row.attempts > 1 ? ` after ${row.attempts} attempts` : ""}` +
+          (isAdmin && row.lastError ? ` · ${row.lastError}` : ""),
+      });
+    }
+    for (const e of automation) {
+      const label =
+        e.kind === "overdue_reminder" ? "Overdue reminder" : e.kind === "request_notification" ? "Notification" : "Workflow error";
+      entries.push({
+        at: e.occurredAt,
+        kind: "automation",
+        title: `${label} ${e.outcome === "sent" ? "sent by n8n" : "failed in n8n"}`,
+        tone: e.outcome === "sent" ? "good" : "critical",
+        detail:
+          (e.deliveries > 1 ? `write-back received ${e.deliveries}× (deduplicated)` : null) ??
+          (isAdmin ? (e.detail ?? null) : null),
+      });
+    }
+
+    entries.sort((a, b) => a.at - b.at);
+    const today = todayUtc();
+    return {
+      loanId,
+      toolName: (await ctx.db.get(loan.toolId))?.name ?? "Removed tool",
+      status: loan.status,
+      overdueDays: loan.status === "approved" && loan.endDate < today ? daysBetween(loan.endDate, today) : 0,
+      entries,
+    };
+  },
+});
+
 /** Badge counts for the navigation. */
 export const counts = query({
   args: {},

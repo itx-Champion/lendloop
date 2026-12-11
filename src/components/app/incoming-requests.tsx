@@ -40,7 +40,7 @@ export function IncomingRequests() {
     <>
       <PageHeader title="Incoming requests" description="Requests from neighbours for your tools, and loans you have out." />
       {loans.length === 0 ? (
-        <EmptyState title="No requests yet" body="When someone asks to borrow one of your tools, it shows up here." />
+        <EmptyState icon="inbox" title="No requests yet" body="When someone asks to borrow one of your tools, it shows up here." />
       ) : (
         <>
           <LoanSection title="Needs your answer" count={pending.length}>

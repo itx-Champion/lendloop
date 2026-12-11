@@ -1,6 +1,6 @@
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { audit } from "./lib/audit";
 import {
   getViewer,
@@ -51,32 +51,99 @@ export const browse = query({
           .order("desc")
           .take(200);
 
-    return await Promise.all(
-      tools.map(async (tool) => {
-        const owner = await ctx.db.get(tool.ownerId);
-        const myOpenRequest = await ctx.db
-          .query("loans")
-          .withIndex("by_tool_status", (q) =>
-            q.eq("toolId", tool._id).eq("status", "requested"),
-          )
-          .filter((q) => q.eq(q.field("borrowerId"), viewer._id))
-          .first();
+    return await Promise.all(tools.map((tool) => toolCard(ctx, tool, viewer._id)));
+  },
+});
+
+/** Shared shape for catalogue cards and the detail page (first names only). */
+async function toolCard(ctx: QueryCtx, tool: Doc<"tools">, viewerId: Id<"users">) {
+  const [owner, myOpenRequest, availability] = await Promise.all([
+    ctx.db.get(tool.ownerId),
+    ctx.db
+      .query("loans")
+      .withIndex("by_tool_status", (q) => q.eq("toolId", tool._id).eq("status", "requested"))
+      .filter((q) => q.eq(q.field("borrowerId"), viewerId))
+      .first(),
+    availabilityOf(ctx, tool._id),
+  ]);
+  return {
+    _id: tool._id,
+    name: tool.name,
+    category: tool.category,
+    condition: tool.condition,
+    description: tool.description,
+    listedAt: tool._creationTime,
+    isMine: tool.ownerId === viewerId,
+    owner: {
+      firstName: owner ? publicName(owner) : "Neighbor",
+      trustedLender: owner?.trustedLender ?? false,
+    },
+    availability,
+    hasOpenRequest: myOpenRequest !== null,
+  };
+}
+
+/**
+ * Tool detail page. Any signed-in user sees the listing and its booked dates;
+ * only the owner also gets the loan history (borrower first names only).
+ */
+export const get = query({
+  // A plain string so a malformed id in the URL yields "not found", not an error.
+  args: { toolId: v.string() },
+  handler: async (ctx, args) => {
+    const viewer = await getViewer(ctx);
+    const toolId = ctx.db.normalizeId("tools", args.toolId);
+    if (!viewer || !toolId) return null;
+    const tool = await ctx.db.get(toolId);
+    if (!tool || tool.status !== "active") return null;
+    const card = await toolCard(ctx, tool, viewer._id);
+    if (tool.ownerId !== viewer._id) return { ...card, history: null };
+
+    const loans = await ctx.db
+      .query("loans")
+      .withIndex("by_tool_status", (q) => q.eq("toolId", toolId))
+      .order("desc")
+      .take(25);
+    const history = await Promise.all(
+      loans.map(async (loan) => {
+        const borrower = await ctx.db.get(loan.borrowerId);
         return {
-          _id: tool._id,
-          name: tool.name,
-          category: tool.category,
-          condition: tool.condition,
-          description: tool.description,
-          isMine: tool.ownerId === viewer._id,
-          owner: {
-            firstName: owner ? publicName(owner) : "Neighbor",
-            trustedLender: owner?.trustedLender ?? false,
-          },
-          availability: await availabilityOf(ctx, tool._id),
-          hasOpenRequest: myOpenRequest !== null,
+          _id: loan._id,
+          status: loan.status,
+          startDate: loan.startDate,
+          endDate: loan.endDate,
+          borrowerFirstName: borrower ? publicName(borrower) : "Unknown",
+          createdAt: loan._creationTime,
         };
       }),
     );
+    history.sort((a, b) => b.createdAt - a.createdAt);
+    return { ...card, history };
+  },
+});
+
+const STATS_CAP = 1000;
+
+/**
+ * Aggregate counters for the landing page. Counts only, never rows, so nothing
+ * identifying leaves the server. Each scan is bounded; the UI renders `n+`
+ * when a cap is hit.
+ */
+export const publicStats = query({
+  args: {},
+  handler: async (ctx) => {
+    const [tools, returned, users] = await Promise.all([
+      ctx.db.query("tools").withIndex("by_status", (q) => q.eq("status", "active")).take(STATS_CAP),
+      ctx.db.query("loans").withIndex("by_status_end", (q) => q.eq("status", "returned")).take(STATS_CAP),
+      ctx.db.query("users").take(STATS_CAP),
+    ]);
+    return {
+      tools: tools.length,
+      categories: new Set(tools.map((t) => t.category)).size,
+      loansCompleted: returned.length,
+      trustedLenders: users.filter((u) => u.trustedLender).length,
+      cap: STATS_CAP,
+    };
   },
 });
 
