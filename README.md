@@ -322,4 +322,4 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and the secret scan 
 
 ## AI assistance disclosure
 
-This project was built with substantial help from an AI coding assistant (Claude, through Claude Code), which wrote much of the code and documentation. I set the requirements and priorities, directed the work, ran the app and the n8n workflows end to end, and reviewed the result. The behaviour described here is covered by the test suite or was checked by hand in the running app.
+I used AI assistance (Claude) while building this project.
