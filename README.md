@@ -149,6 +149,8 @@ npx convex env set N8N_LOAN_EVENTS_WEBHOOK_URL https://<random>.trycloudflare.co
 
 If `N8N_LOAN_EVENTS_WEBHOOK_URL` is unset, events are recorded as `skipped` and the app still works.
 
+**Without Docker:** `npx n8n` works too. Recent n8n releases need Node 24; on Node 22 use `n8n@2.22.x`. Set the same variables as `docker-compose.yml` (`NODE_FUNCTION_ALLOW_BUILTIN=crypto`, `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`, the two secrets and `CONVEX_SITE_URL`). Then import with `n8n import:workflow --separate --input=n8n/workflows`, activate with `n8n update:workflow --id=<id> --active=true`, and run `n8n start`.
+
 To test the n8n side alone, send a signed Convex-shaped event:
 
 ```bash
